@@ -14,7 +14,7 @@ Bloom — Spring Meadow Watch Face
 ------------------------------------------------------------------------
 FIELD: Description (Max 4000 characters)
 ------------------------------------------------------------------------
-Bloom is a premium, high-fidelity digital watch face featuring a fresh, pastel spring-meadow aesthetic. Experience a living sky, drifting clouds, rolling green hills, and a grove of blossoming trees that rustle in the breeze, all procedurally rendered — with petals that flutter down out of the canopies and little critters that wander across the screen once in a while. The sky and sun track your real sunrise and sunset, and two configurable complications keep the data you care about on your wrist. Large, outlined digital time keeps you connected and styled for the season.
+Bloom is a premium, high-fidelity digital watch face with a fresh, pastel spring-meadow aesthetic. A living sky, drifting clouds, rolling green hills, and a grove of blossoming trees rustle in the breeze — all procedurally rendered — with petals fluttering from the canopies and critters that wander past now and then. The sky and sun track your real sunrise and sunset, and two configurable complications keep the data you care about on your wrist. Large, outlined digital time keeps you connected and styled for the season.
 
 FEATURES & DETAILS
 • LIVING SKY ON REAL SUN TIMES: A procedural backdrop that shifts colors dynamically by time of day (pastel dawn, soft midday blue, rose/marigold sunset, and a starry lavender night), anchored to the actual sunrise/sunset for your location and date.
@@ -22,15 +22,15 @@ FEATURES & DETAILS
 • PROCEDURAL ANIMATIONS: Drifting clouds, gently rolling green hills, and a grove of blossoming trees that rustle in the breeze over a wildflower meadow.
 • DRIFTING PETALS: Blossom petals spill out of each tree's canopy and flutter to the meadow floor.
 • WANDERING CRITTERS: Every so often a single visitor crosses the screen — a rabbit hops, songbirds fly, and a butterfly flits by day; a hedgehog snuffles, a fox slinks, an owl glides, and a bat flutters by night. Never more than one at a time, so the meadow stays calm. Toggle them off if you prefer a still scene.
-• BEE SECONDS: A black-outlined bumblebee orbits the perimeter as the seconds indicator, drawn on top of everything else so it stays legible over the time, date, and complications.
+• BEE SECONDS: A black-outlined bumblebee orbits the perimeter as the seconds indicator, drawn on top of everything else so it stays legible.
 • CONFIGURABLE COMPLICATIONS: Choose what each bottom slot shows — Heart Rate, Body Battery, Device Battery, Steps, or Calories (or turn it Off) — each with a matching icon. Defaults: bottom-left = Heart Rate, bottom-right = Device Battery. A meadow-green steps bar with a live count sits below.
-• HIGH-CONTRAST OUTLINES: All texts (clock, date, weather, and complication values) feature a crisp black outline for absolute readability against the dynamic visual backdrops.
+• HIGH-CONTRAST OUTLINES: All texts (clock, date, weather, complication values) carry a crisp black outline for readability against the dynamic backdrops.
 
 BUILT FOR YOUR DISPLAY
 Bloom adapts to your panel:
 • AMOLED: smooth gradient resource fills, specular highlights, and active background illumination.
 • MIP / Solar: high-contrast flat fills and optimized backdrops tuned for maximum sunlight readability.
-• ADAPTIVE PERFORMANCE: the scene measures its own render time and self-tunes its detail to your watch, so it keeps animating smoothly — from a flagship tactix to a compact Forerunner — without freezing.
+• ADAPTIVE PERFORMANCE: the scene measures its own render time and self-tunes its detail to your watch, so it keeps animating smoothly without freezing — from flagship to entry-level.
 Everything is laid out relative to your screen, so it looks right on every supported case size.
 
 ALWAYS-ON FRIENDLY
