@@ -4,6 +4,23 @@ All notable changes to Bloom are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project aims to
 follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] - 2026-06-16
+
+A performance and reliability release. No change to the visual design.
+
+### Fixed
+- **Freezing / stalled rendering**: rebuilt the render path to stay inside Garmin's per-frame execution and power budget, the most common cause of a watch face appearing to "freeze." `onPartialUpdate()` now repaints only the central time/date band (clipped) when the minute changes on AMOLED always-on, instead of clearing and re-rendering the whole screen.
+- **MIP / Solar black band**: gated the clipped partial-update path to AMOLED burn-in always-on. MIP panels (whose sleep frame is the full colour scene) keep the original full redraw, so no black rectangle is painted across the middle.
+- **Infinite-loop hardening**: `normDeg` / `normHour` now use a bounded modulo with a non-finite guard, so a NaN/Infinity out of the sun trig can never spin a `while` loop forever.
+- **Cloud drift wrap**: drifting clouds now use a positive modulo so a position that goes negative wraps back on-screen instead of disappearing.
+- **Bee seconds marker** is now gated on `mIsSleep` (not `mLowPower`), so it hides cleanly in low power on every device class instead of sitting frozen mid-orbit on MIP.
+
+### Changed
+- **Adaptive render quality**: `onUpdate()` measures its own render time and nudges a quality level (0–3) with hysteresis; text outline passes, grove trunk segments, drifting petals, and sun rays scale with it, so the scene keeps animating and only sheds detail on hardware that can't keep up.
+- **AMOLED sky gradient** is rendered once into a buffered bitmap and blitted, repainting only when its colours change (allocated once to avoid graphics-pool churn).
+- **Per-frame work cached/throttled**: device settings, clock, activity info, and the heart-rate read are gathered once per redraw; the sunrise/sunset solve is throttled to once per 60s while waiting for a location fix; the weather lookup is skipped in always-on.
+- **Fewer heap allocations**: the star field, sky colour tables, and fallback keyframe hours are hoisted to constants, and the hill polygon buffer is reused instead of being reallocated every frame.
+
 ## [1.0.0] - 2026-06-15
 
 ### Added

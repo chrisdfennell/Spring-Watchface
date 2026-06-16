@@ -51,6 +51,27 @@ class BloomView extends WatchUi.WatchFace {
     private var mFlatGlobes as Boolean = false; // true on MIP: flat 2-tone fills (no banded gradient)
     private var mLastMin as Number = -1;       // throttles low-power partial updates
 
+    // --- Per-frame caches (read once at the top of a redraw, reused by helpers) ---
+    private var mSettings as System.DeviceSettings or Null = null;
+    private var mClock as System.ClockTime or Null = null;
+    private var mActInfo as ActivityMonitor.Info or Null = null;
+
+    // --- Adaptive render quality (self-tunes to the device; #13) ---
+    private var mQuality as Number = 2;        // 3 = full detail, 0 = leanest
+    private var mFrameStart as Number = 0;
+    private const Q_SLOW_MS = 220;             // frame slower than this -> drop a level
+    private const Q_FAST_MS = 120;             // frame faster than this -> raise a level
+
+    // --- AMOLED sky-gradient buffer (rendered once, blitted each frame; #9/#12) ---
+    private var mSkyBufRef as Graphics.BufferedBitmapReference or Null = null;
+    private var mSkyKeyTop as Number = -1;
+    private var mSkyKeyBottom as Number = -1;
+    private var mSkyKeyW as Number = -1;
+    private var mSkyKeyH as Number = -1;
+
+    // --- Reusable hill polygon buffer (avoids per-frame allocation; #3) ---
+    private var mHillPts as Array or Null = null;
+
     // --- Complication option ids (must match resources/settings list values) ---
     private const COMP_OFF      = 0;
     private const COMP_HR       = 1;  // heart rate (BPM)
@@ -84,6 +105,7 @@ class BloomView extends WatchUi.WatchFace {
     private var mSunValid as Boolean = false;  // true once a real location fix was used
     private var mSunrise as Float = 6.5;       // local hours; defaults = fixed spring schedule
     private var mSunset as Float = 18.5;
+    private var mSunLastTry as Number = -10000; // epoch sec of the last retry while not-yet-valid (#7)
 
     // --- Fonts (vector fonts with safe fallbacks) ---
     private var mFontTime as Graphics.FontType or Null = null;
@@ -112,6 +134,16 @@ class BloomView extends WatchUi.WatchFace {
     private const C_XP_BORDER   = 0xEAFFD6;
 
     private const BG_COLOR = 0x000000;        // pitch black for AMOLED contrast/battery
+
+    // Star field (positions on the 454 grid, scaled per device). Hoisted out of
+    // the per-frame path so the night sky doesn't rebuild two arrays each frame (#3).
+    private const STAR_X = [70, 120, 180, 240, 310, 380, 90, 150, 220, 290, 360, 130, 200, 270, 340, 110, 250, 330] as Array<Number>;
+    private const STAR_Y = [50, 70, 45, 60, 55, 75, 110, 95, 120, 105, 115, 160, 150, 175, 155, 200, 210, 195] as Array<Number>;
+
+    // Sky-gradient keyframe colors (constant; only the keyframe HOURS vary per day).
+    private const SKY_TOP    = [0x0A0E20, 0x1C1E3A, 0x7A5A8A, 0x6AA8D8, 0x4FA0E0, 0x8AB4D4, 0xC56A8A, 0x2A2048, 0x0A0E20] as Array<Number>;
+    private const SKY_BOTTOM = [0x12162A, 0x3A2E50, 0xFFB0A0, 0xCFE6F0, 0xC2E4F4, 0xEAD8E2, 0xFFC06A, 0x4A3060, 0x12162A] as Array<Number>;
+    private const SKY_HOURS_FALLBACK = [0.0, 5.0, 6.5, 9.0, 14.0, 17.0, 18.5, 20.5, 24.0] as Array<Float>;
 
     function initialize() {
         WatchFace.initialize();
@@ -183,23 +215,30 @@ class BloomView extends WatchUi.WatchFace {
 
     // Single render entry point for both active and low-power frames.
     function onUpdate(dc as Dc) as Void {
+        mFrameStart = System.getTimer();   // #13: time this frame to self-tune quality
+
         var w = mWidth;
         var h = mHeight;
 
-        var burnIn = false;
-        var dx = 0;
-        var dy = 0;
+        // Cache the per-frame syscalls once; helpers read these instead of
+        // re-querying the system several times per redraw (#6/#10).
         var settings = System.getDeviceSettings();
+        mSettings = settings;
+        var clockTime = System.getClockTime();
+        mClock = clockTime;
+        mActInfo = ActivityMonitor.getInfo();
+
         var hasBurnIn = (settings has :requiresBurnInProtection) && settings.requiresBurnInProtection;
-        if (hasBurnIn && mIsSleep) {
-            burnIn = true;
-            var phase = System.getClockTime().min % 4;
-            if (phase == 1)      { dx = 4;  dy = 2; }
-            else if (phase == 2) { dx = -3; dy = 4; }
-            else if (phase == 3) { dx = 3;  dy = -4; }
-        }
+        var burnIn = hasBurnIn && mIsSleep;
         mLowPower = burnIn;
         mFlatGlobes = !hasBurnIn;
+
+        var dx = 0;
+        var dy = 0;
+        if (burnIn) {
+            var shift = computeBurnInShift();
+            dx = shift[0]; dy = shift[1];
+        }
 
         var cx = mCenterX + dx;
         var cy = mCenterY + dy;
@@ -209,7 +248,6 @@ class BloomView extends WatchUi.WatchFace {
         dc.clear();
 
         // Time values
-        var clockTime = System.getClockTime();
         var hour = clockTime.hour;
         var min = clockTime.min;
         var secVal = clockTime.sec;
@@ -232,13 +270,20 @@ class BloomView extends WatchUi.WatchFace {
                 dc.setColor(cTop, cTop);
                 dc.fillRectangle(0, 0, w, skyH);
             } else {
-                // AMOLED: Draw smooth gradient
-                var step = 4;
-                for (var y = 0; y < skyH; y += step) {
-                    var frac = y.toFloat() / skyH.toFloat();
-                    var c = lerpColor(cTop, cBottom, frac);
-                    dc.setColor(c, Graphics.COLOR_TRANSPARENT);
-                    dc.fillRectangle(0, y, w, step);
+                // AMOLED: smooth gradient, cached in a buffered bitmap so the
+                // ~per-row fill loop only re-runs when the colors change (#9/#12).
+                var skyBmp = getSkyBitmap(w, skyH, cTop, cBottom);
+                if (skyBmp != null) {
+                    dc.drawBitmap(0, 0, skyBmp);
+                } else {
+                    // Fallback (no buffered-bitmap support / low memory): direct.
+                    var step = 4;
+                    for (var y = 0; y < skyH; y += step) {
+                        var frac = y.toFloat() / skyH.toFloat();
+                        var c = lerpColor(cTop, cBottom, frac);
+                        dc.setColor(c, Graphics.COLOR_TRANSPARENT);
+                        dc.fillRectangle(0, y, w, step);
+                    }
                 }
             }
 
@@ -247,12 +292,10 @@ class BloomView extends WatchUi.WatchFace {
             // C. Draw Stars at night
             if (isNight) {
                 dc.setColor(0xFFFFFF, Graphics.COLOR_TRANSPARENT);
-                var starX = [70, 120, 180, 240, 310, 380, 90, 150, 220, 290, 360, 130, 200, 270, 340, 110, 250, 330] as Array<Number>;
-                var starY = [50, 70, 45, 60, 55, 75, 110, 95, 120, 105, 115, 160, 150, 175, 155, 200, 210, 195] as Array<Number>;
-                for (var i = 0; i < starX.size(); i++) {
-                    var sx = (starX[i] * w / 454).toNumber();
-                    var sy = (starY[i] * h / 454).toNumber();
-                    dc.drawPoint(sx, sy);
+                for (var i = 0; i < STAR_X.size(); i++) {
+                    var stx = (STAR_X[i] * w / 454).toNumber();
+                    var sty = (STAR_Y[i] * h / 454).toNumber();
+                    dc.drawPoint(stx, sty);
                 }
             }
 
@@ -281,18 +324,20 @@ class BloomView extends WatchUi.WatchFace {
                 if (sunSkyFrac > 1.0) { sunSkyFrac = 1.0; }
                 var sunSkyColor = lerpColor(cTop, cBottom, sunSkyFrac);
 
-                // Rays rotation based on seconds
-                dc.setColor(0xFFE27A, Graphics.COLOR_TRANSPARENT);
-                dc.setPenWidth(1);
-                var numRays = 8;
-                var secOffset = secVal.toFloat() * 0.02;
-                for (var i = 0; i < numRays; i++) {
-                    var rayAngle = (i * (2.0 * Math.PI / numRays)) + secOffset;
-                    var rx1 = (sx + (sunR + 2) * Math.cos(rayAngle)).toNumber();
-                    var ry1 = (sy + (sunR + 2) * Math.sin(rayAngle)).toNumber();
-                    var rx2 = (sx + (sunR + 8) * Math.cos(rayAngle)).toNumber();
-                    var ry2 = (sy + (sunR + 8) * Math.sin(rayAngle)).toNumber();
-                    dc.drawLine(rx1, ry1, rx2, ry2);
+                // Rotating rays - dropped on slower hardware (q0/q1) by #13.
+                if (mQuality >= 2) {
+                    dc.setColor(0xFFE27A, Graphics.COLOR_TRANSPARENT);
+                    dc.setPenWidth(1);
+                    var numRays = 8;
+                    var secOffset = secVal.toFloat() * 0.02;
+                    for (var i = 0; i < numRays; i++) {
+                        var rayAngle = (i * (2.0 * Math.PI / numRays)) + secOffset;
+                        var rx1 = (sx + (sunR + 2) * Math.cos(rayAngle)).toNumber();
+                        var ry1 = (sy + (sunR + 2) * Math.sin(rayAngle)).toNumber();
+                        var rx2 = (sx + (sunR + 8) * Math.cos(rayAngle)).toNumber();
+                        var ry2 = (sy + (sunR + 8) * Math.sin(rayAngle)).toNumber();
+                        dc.drawLine(rx1, ry1, rx2, ry2);
+                    }
                 }
 
                 // Procedural bloom (warm spring sun)
@@ -323,8 +368,11 @@ class BloomView extends WatchUi.WatchFace {
 
             // E. Draw Drifting Clouds (soft white spring clouds)
             var cloudOffset = (min * 60 + secVal).toFloat();
-            var cx1 = ((w * 0.1 + (cloudOffset * 0.08)).toNumber()) % (w + 80) - 40;
-            var cx2 = ((w * 0.7 - (cloudOffset * 0.05)).toNumber()) % (w + 80) - 40;
+            // Positive modulo so a drifting position that goes negative still wraps
+            // back on-screen (Monkey C's % keeps the dividend's sign; #5).
+            var span = w + 80;
+            var cx1 = (((((w * 0.1 + (cloudOffset * 0.08)).toNumber()) % span) + span) % span) - 40;
+            var cx2 = (((((w * 0.7 - (cloudOffset * 0.05)).toNumber()) % span) + span) % span) - 40;
             drawCloud(dc, cx1, (h * 0.18).toNumber());
             drawCloud(dc, cx2, (h * 0.26).toNumber());
 
@@ -388,31 +436,56 @@ class BloomView extends WatchUi.WatchFace {
         drawXpBar(dc, cx, barY, barW, barH, stepsFraction);
 
         if (!burnIn) {
-            var actInfo = ActivityMonitor.getInfo();
+            var actInfo = (mActInfo != null) ? mActInfo : ActivityMonitor.getInfo();
             var steps = (actInfo != null && actInfo.steps != null) ? actInfo.steps : 0;
             var stepsStr = steps.format("%d") + " STEPS";
             drawTextWithOutline(dc, cx, barY - 14, mFontLabel, stepsStr, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER, 0xFFFFFF);
         }
 
         // --- Bee Seconds (drawn LAST so it sits above everything) ---
-        // A black-outlined bumblebee orbits the dial as the seconds marker. It is
-        // only animated in the active layer (not in burn-in/AOD low-power mode).
-        if (!mLowPower) {
+        // A black-outlined bumblebee orbits the dial as the seconds marker. Gated
+        // on mIsSleep (not mLowPower) so it hides cleanly in low power on EVERY
+        // device class - mLowPower is never true on MIP, so a !mLowPower gate would
+        // leave the marker parked/frozen there in low power (#14).
+        if (!mIsSleep) {
             var secAngle = (secVal * 6.0) * Math.PI / 180.0;
             var secRadius = (mWidth * 0.44).toNumber() - 10;
             var bsx = cx + (secRadius * Math.sin(secAngle)).toNumber();
             var bsy = cy - (secRadius * Math.cos(secAngle)).toNumber();
             drawBee(dc, bsx, bsy, (mWidth * 0.024).toNumber(), secVal);
         }
+
+        // #13: nudge render quality from how long this active frame took, with
+        // hysteresis. Don't adapt on the dim AOD layer (it draws almost nothing).
+        if (!mLowPower) {
+            var dt = System.getTimer() - mFrameStart;
+            if (dt > Q_SLOW_MS) {
+                if (mQuality > 0) { mQuality--; }
+            } else if (dt < Q_FAST_MS) {
+                if (mQuality < 3) { mQuality++; }
+            }
+        }
+    }
+
+    // Anti-burn-in pixel shift for AMOLED always-on, keyed on the minute. Shared
+    // by onUpdate and onPartialUpdate so both layers shift identically (#2).
+    private function computeBurnInShift() as Array<Number> {
+        var clock = (mClock != null) ? mClock : System.getClockTime();
+        var phase = clock.min % 4;
+        if (phase == 1)      { return [4, 2] as Array<Number>; }
+        else if (phase == 2) { return [-3, 4] as Array<Number>; }
+        else if (phase == 3) { return [3, -4] as Array<Number>; }
+        return [0, 0] as Array<Number>;
     }
 
     // ------------------------------------------------------------------ Elements
 
     function drawTime(dc as Dc, cx as Number, cy as Number) as Void {
-        var clock = System.getClockTime();
+        var clock = (mClock != null) ? mClock : System.getClockTime();
         var hour = clock.hour;
         var min = clock.min;
-        var is24 = System.getDeviceSettings().is24Hour;
+        var settings = (mSettings != null) ? mSettings : System.getDeviceSettings();
+        var is24 = settings.is24Hour;
         if (!is24) {
             hour = hour % 12;
             if (hour == 0) { hour = 12; }
@@ -430,8 +503,10 @@ class BloomView extends WatchUi.WatchFace {
         var info = Gregorian.info(Time.now(), Time.FORMAT_MEDIUM);
         var dateStr = info.day_of_week.toUpper() + "   " + info.month.toUpper() + " " + info.day;
 
-        // Append weather if available
-        var weatherStr = getWeatherString();
+        // Append weather if available. Skipped in always-on so the weather lookup
+        // stays out of the partial-update budget, and the dim AOD date stays
+        // identical between the full and partial redraws - no flicker (#11).
+        var weatherStr = mLowPower ? null : getWeatherString();
         if (weatherStr != null) {
             dateStr = dateStr + "   •   " + weatherStr;
         }
@@ -457,15 +532,24 @@ class BloomView extends WatchUi.WatchFace {
 
         var steps = 12;
         var stepW = w / steps;
-        var points = new [steps + 3] as Array<Array>;
-        points[0] = [w, h];
-        points[1] = [0, h];
+
+        // Reuse a persistent point buffer instead of allocating one (plus 15 pair
+        // literals) per hill, per frame. Mutate the [x,y] pairs in place (#3).
+        if (mHillPts == null) {
+            var buf = new [steps + 3] as Array<Array>;
+            for (var k = 0; k < steps + 3; k++) { buf[k] = [0, 0]; }
+            mHillPts = buf;
+        }
+        var points = mHillPts;
+        points[0][0] = w; points[0][1] = h;
+        points[1][0] = 0; points[1][1] = h;
 
         for (var i = 0; i <= steps; i++) {
             var x = i * stepW;
             var angle = (x.toFloat() / waveLen) + phase;
             var y = yBase + (amp * Math.sin(angle)).toNumber();
-            points[i + 2] = [x, y];
+            points[i + 2][0] = x;
+            points[i + 2][1] = y;
         }
 
         dc.setColor(color, Graphics.COLOR_TRANSPARENT);
@@ -528,7 +612,8 @@ class BloomView extends WatchUi.WatchFace {
 
         // Then drift petals down out of each canopy (drawn on top of the trees).
         var colors = [0xFFC0D8, 0xFFF2F6, 0xF8B0CE, 0xFFD6E4, 0xF6C0DC] as Array<Number>;
-        var petalsPerTree = 3;
+        // Drifting petals scale with adaptive quality (#13): 3 / 3 / 2 / 1 per tree.
+        var petalsPerTree = (mQuality >= 2) ? 3 : ((mQuality == 1) ? 2 : 1);
         for (var i = 0; i < txf.size(); i++) {
             var scale = tsc[i];
             var sway = 0.05 * Math.sin(tSec * 0.04 + i * 1.3);
@@ -575,10 +660,10 @@ class BloomView extends WatchUi.WatchFace {
         var trunkTopX = (baseX - w * 0.03 * scale + sway * 40 * scale).toNumber();
         var trunkTopY = (baseY - h * 0.30 * scale).toNumber();
 
-        // Trunk (tapered, warm brown)
+        // Trunk (tapered, warm brown). Segment count scales with quality (#13).
         var trunkColor = 0x4A3320;
         dc.setColor(trunkColor, Graphics.COLOR_TRANSPARENT);
-        var trunkSteps = 12;
+        var trunkSteps = (mQuality >= 2) ? 12 : ((mQuality == 1) ? 10 : 8);
         for (var i = 0; i <= trunkSteps; i++) {
             var tt = i.toFloat() / trunkSteps.toFloat();
             var x = (baseX + (trunkTopX - baseX) * tt).toNumber();
@@ -1233,7 +1318,7 @@ class BloomView extends WatchUi.WatchFace {
     // ------------------------------------------------------------------- Data
 
     function getStepFraction() as Float {
-        var info = ActivityMonitor.getInfo();
+        var info = (mActInfo != null) ? mActInfo : ActivityMonitor.getInfo();
         if (info == null || info.steps == null) { return 0.0; }
         var steps = info.steps;
         var goal = mStepGoalOverride;
@@ -1312,12 +1397,12 @@ class BloomView extends WatchUi.WatchFace {
     }
 
     function getSteps() as Number {
-        var info = ActivityMonitor.getInfo();
+        var info = (mActInfo != null) ? mActInfo : ActivityMonitor.getInfo();
         return (info != null && info.steps != null) ? info.steps : 0;
     }
 
     function getCalories() as Number {
-        var info = ActivityMonitor.getInfo();
+        var info = (mActInfo != null) ? mActInfo : ActivityMonitor.getInfo();
         return (info != null && info.calories != null) ? info.calories : 0;
     }
 
@@ -1513,10 +1598,18 @@ class BloomView extends WatchUi.WatchFace {
             mSunrise = 6.5;
             mSunset = 18.5;
             mSunValid = false;
+            mSunLastTry = -10000;   // new day -> let the first frame retry immediately
         }
+        // Not yet valid (no fix yet, or a degenerate sunset <= sunrise): throttle the
+        // location lookup + heavy NOAA trig to once / 60s instead of every frame (#7).
+        var nowSec = Time.now().value();
+        if ((nowSec - mSunLastTry) < 60) { return; }
+        mSunLastTry = nowSec;
+
         var loc = getLocationDeg();
         if (loc == null) { return; }
-        var offset = System.getClockTime().timeZoneOffset.toFloat() / 3600.0;
+        var clock = (mClock != null) ? mClock : System.getClockTime();
+        var offset = clock.timeZoneOffset.toFloat() / 3600.0;
         var sr = computeSunEvent(doy, loc[0], loc[1], offset, true);
         var ss = computeSunEvent(doy, loc[0], loc[1], offset, false);
         if (sr != null && ss != null && ss > sr) {
@@ -1599,16 +1692,23 @@ class BloomView extends WatchUi.WatchFace {
         return (y % 4 == 0 && y % 100 != 0) || (y % 400 == 0);
     }
 
+    // Bounded modulo with a non-finite guard - never loops. A subtract-in-a-while
+    // normalizer fed a NaN/Infinity from the sun trig would spin forever and hang
+    // the face, so never normalize a float with an unbounded while loop here (#4).
     private function normDeg(a as Float) as Float {
-        while (a < 0.0) { a += 360.0; }
-        while (a >= 360.0) { a -= 360.0; }
-        return a;
+        if (!(a > -1.0e9 && a < 1.0e9)) { return 0.0; }  // guard NaN / Infinity
+        var r = a - 360.0 * Math.floor(a / 360.0);
+        if (r < 0.0) { r += 360.0; }
+        if (r >= 360.0) { r -= 360.0; }
+        return r;
     }
 
     private function normHour(a as Float) as Float {
-        while (a < 0.0) { a += 24.0; }
-        while (a >= 24.0) { a -= 24.0; }
-        return a;
+        if (!(a > -1.0e9 && a < 1.0e9)) { return 0.0; }  // guard NaN / Infinity
+        var r = a - 24.0 * Math.floor(a / 24.0);
+        if (r < 0.0) { r += 24.0; }
+        if (r >= 24.0) { r -= 24.0; }
+        return r;
     }
 
     // ------------------------------------------------------------ Color helpers
@@ -1654,16 +1754,15 @@ class BloomView extends WatchUi.WatchFace {
 
         var sr = mSunrise;
         var ss = mSunset;
+        // Only the keyframe HOURS vary per day; the color tables are constants
+        // (SKY_TOP / SKY_BOTTOM), hoisted out of the per-frame path (#3).
         var hours;
         if (sr > 1.6 && ss < 22.4 && (ss - sr) > 4.0) {
             var mid = (sr + ss) / 2.0;
             hours = [0.0, sr - 1.5, sr, sr + 1.5, mid, ss - 1.5, ss, ss + 1.5, 24.0];
         } else {
-            hours = [0.0, 5.0, 6.5, 9.0, 14.0, 17.0, 18.5, 20.5, 24.0];
+            hours = SKY_HOURS_FALLBACK;
         }
-
-        var topColors    = [0x0A0E20, 0x1C1E3A, 0x7A5A8A, 0x6AA8D8, 0x4FA0E0, 0x8AB4D4, 0xC56A8A, 0x2A2048, 0x0A0E20] as Array<Number>;
-        var bottomColors = [0x12162A, 0x3A2E50, 0xFFB0A0, 0xCFE6F0, 0xC2E4F4, 0xEAD8E2, 0xFFC06A, 0x4A3060, 0x12162A] as Array<Number>;
 
         var idx = 0;
         for (var i = 0; i < hours.size() - 1; i++) {
@@ -1674,10 +1773,49 @@ class BloomView extends WatchUi.WatchFace {
         }
 
         var frac = (t - hours[idx]) / (hours[idx+1] - hours[idx]);
-        var cTop = lerpColor(topColors[idx], topColors[idx+1], frac);
-        var cBottom = lerpColor(bottomColors[idx], bottomColors[idx+1], frac);
+        var cTop = lerpColor(SKY_TOP[idx], SKY_TOP[idx+1], frac);
+        var cBottom = lerpColor(SKY_BOTTOM[idx], SKY_BOTTOM[idx+1], frac);
 
         return [cTop, cBottom] as Array<Number>;
+    }
+
+    // AMOLED sky gradient, cached in a buffered bitmap. The buffer is allocated
+    // ONCE (re-allocated only if the graphics pool reclaimed it or the size
+    // changed) and the gradient is repainted IN PLACE when the colors change.
+    // Recreating the buffer on this hot path churns the pool and eventually OOMs,
+    // forcing the slow per-frame fallback forever (#9/#12). MIP never calls this
+    // (it takes the flat-fill path). Returns null -> caller renders directly.
+    private function getSkyBitmap(w as Number, skyH as Number, cTop as Number, cBottom as Number) as Graphics.BufferedBitmap or Null {
+        if (!(Graphics has :createBufferedBitmap)) { return null; }
+        try {
+            var bmp = (mSkyBufRef != null) ? mSkyBufRef.get() : null;  // null if pool reclaimed it
+            if (bmp == null || w != mSkyKeyW || skyH != mSkyKeyH) {    // allocate ONCE
+                var ref = Graphics.createBufferedBitmap({ :width => w, :height => skyH });
+                if (ref == null) { return null; }
+                mSkyBufRef = ref;
+                bmp = ref.get();
+                if (bmp == null) { return null; }
+                mSkyKeyW = w;
+                mSkyKeyH = skyH;
+                mSkyKeyTop = cTop + 1;   // invalidate so the gradient repaints below
+            }
+            if (cTop != mSkyKeyTop || cBottom != mSkyKeyBottom) {      // repaint IN PLACE
+                var bdc = bmp.getDc();
+                var step = 4;
+                for (var y = 0; y < skyH; y += step) {
+                    var frac = y.toFloat() / skyH.toFloat();
+                    var c = lerpColor(cTop, cBottom, frac);
+                    bdc.setColor(c, Graphics.COLOR_TRANSPARENT);
+                    bdc.fillRectangle(0, y, w, step);
+                }
+                mSkyKeyTop = cTop;
+                mSkyKeyBottom = cBottom;
+            }
+            return bmp;
+        } catch (e) {
+            mSkyBufRef = null;
+            return null;
+        }
     }
 
     // ----------------------------------------------------------- Lifecycle
@@ -1701,7 +1839,7 @@ class BloomView extends WatchUi.WatchFace {
                 var conditions = Weather.getCurrentConditions();
                 if (conditions != null && conditions.temperature != null) {
                     var temp = conditions.temperature;
-                    var settings = System.getDeviceSettings();
+                    var settings = (mSettings != null) ? mSettings : System.getDeviceSettings();
                     var isImperial = (settings has :temperatureUnits) && (settings.temperatureUnits != System.UNIT_METRIC);
                     if (isImperial) {
                         temp = (temp * 9.0 / 5.0 + 32.0).toNumber();
@@ -1723,15 +1861,27 @@ class BloomView extends WatchUi.WatchFace {
             dc.drawText(x, y, font, text, justify);
             return;
         }
+        // Outline pass count scales with adaptive quality (#13): 8 / 4 / 2 / 0.
+        // Text is one of the heaviest per-frame costs, so this sheds first.
         dc.setColor(0x000000, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(x - 1, y - 1, font, text, justify);
-        dc.drawText(x + 1, y - 1, font, text, justify);
-        dc.drawText(x - 1, y + 1, font, text, justify);
-        dc.drawText(x + 1, y + 1, font, text, justify);
-        dc.drawText(x - 1, y,     font, text, justify);
-        dc.drawText(x + 1, y,     font, text, justify);
-        dc.drawText(x,     y - 1, font, text, justify);
-        dc.drawText(x,     y + 1, font, text, justify);
+        if (mQuality >= 3) {
+            dc.drawText(x - 1, y - 1, font, text, justify);
+            dc.drawText(x + 1, y - 1, font, text, justify);
+            dc.drawText(x - 1, y + 1, font, text, justify);
+            dc.drawText(x + 1, y + 1, font, text, justify);
+            dc.drawText(x - 1, y,     font, text, justify);
+            dc.drawText(x + 1, y,     font, text, justify);
+            dc.drawText(x,     y - 1, font, text, justify);
+            dc.drawText(x,     y + 1, font, text, justify);
+        } else if (mQuality == 2) {
+            dc.drawText(x - 1, y,     font, text, justify);
+            dc.drawText(x + 1, y,     font, text, justify);
+            dc.drawText(x,     y - 1, font, text, justify);
+            dc.drawText(x,     y + 1, font, text, justify);
+        } else if (mQuality == 1) {
+            dc.drawText(x - 1, y,     font, text, justify);
+            dc.drawText(x + 1, y,     font, text, justify);
+        }
         dc.setColor(textColor, Graphics.COLOR_TRANSPARENT);
         dc.drawText(x, y, font, text, justify);
     }
@@ -1761,12 +1911,49 @@ class BloomView extends WatchUi.WatchFace {
         dc.fillPolygon([[x - 8, y - 3], [x + 8, y - 3], [x, y + 7]] as Array<Array>);
     }
 
-    // Low-power partial update called once per second in sleep mode.
-    // Redraw only when the minute changes to stay within AMOLED power budget.
+    // Low-power partial update, called up to once per second in sleep mode under a
+    // strict execution-time/power budget. Blowing that budget repeatedly makes the
+    // system disable partial updates -> the face appears frozen in always-on (#1).
     function onPartialUpdate(dc as Dc) as Void {
         var min = System.getClockTime().min;
         if (min == mLastMin) { return; }
         mLastMin = min;
-        onUpdate(dc);
+
+        var settings = System.getDeviceSettings();
+        var hasBurnIn = (settings has :requiresBurnInProtection) && settings.requiresBurnInProtection;
+        var aod = hasBurnIn && mIsSleep;
+        if (!aod || !(dc has :setClip)) {
+            // MIP / no-clip devices: the sleep frame is the FULL colour scene, and
+            // they also fire onPartialUpdate - a clipped clear would paint a black
+            // band across the middle every minute. Keep the original behaviour (#8).
+            onUpdate(dc);
+            return;
+        }
+
+        // AMOLED always-on: redraw ONLY the central time/date band. Clipping bounds
+        // the clear + redraw to a small rectangle instead of the whole display (#1).
+        mSettings = settings;
+        var clock = System.getClockTime();
+        mClock = clock;
+        mLowPower = true;
+
+        var shift = computeBurnInShift();
+        var dx = shift[0];
+        var dy = shift[1];
+        var cx = mCenterX + dx;
+        var cy = mCenterY + dy;
+
+        var clipY = (mHeight * 0.30).toNumber();
+        var clipH = (mHeight * 0.34).toNumber();
+        dc.setClip(0, clipY, mWidth, clipH);
+
+        dc.setColor(BG_COLOR, BG_COLOR);
+        dc.clear();
+        drawTime(dc, cx, cy - (mHeight * 0.05).toNumber());
+        if (mShowDate) {
+            drawDate(dc, cx, cy + (mHeight * 0.06).toNumber());
+        }
+
+        if (dc has :clearClip) { dc.clearClip(); }
     }
 }

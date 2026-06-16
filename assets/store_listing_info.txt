@@ -30,6 +30,7 @@ BUILT FOR YOUR DISPLAY
 Bloom adapts to your panel:
 • AMOLED: smooth gradient resource fills, specular highlights, and active background illumination.
 • MIP / Solar: high-contrast flat fills and optimized backdrops tuned for maximum sunlight readability.
+• ADAPTIVE PERFORMANCE: the scene measures its own render time and self-tunes its detail to your watch, so it keeps animating smoothly — from a flagship tactix to a compact Forerunner — without freezing.
 Everything is laid out relative to your screen, so it looks right on every supported case size.
 
 ALWAYS-ON FRIENDLY
@@ -54,6 +55,19 @@ Equip Bloom, and take a moment in the fresh spring air.
 ------------------------------------------------------------------------
 FIELD: What's New in this Version (Max 4000 characters)
 ------------------------------------------------------------------------
+Version 1.0.1 — Performance & reliability
+
+This release focuses on smoothness and battery, with no change to the look of the face.
+
+• NO MORE FREEZING: the render path was rebuilt to stay inside Garmin's per-frame power budget. Always-on now repaints only the central time/date band each minute, and the full scene is far lighter per frame — so the face keeps running instead of locking up, especially on MIP / Solar watches.
+• ADAPTIVE QUALITY: the scene now measures its own render time and self-tunes its detail (text outlines, grove detail, drifting petals, sun rays) to your hardware, so it keeps animating smoothly on every watch.
+• SMOOTHER & LEANER: the AMOLED sky gradient is now cached and reused, sensor/clock/settings reads are gathered once per frame, the sunrise/sunset solve is throttled while waiting for a location fix, and several per-frame allocations were removed — all reducing battery cost and stutter.
+• ROBUSTNESS: hardened the sun-math and cloud-drift code against rare edge cases that could stall the face.
+• The bee seconds marker now tucks away cleanly in low-power on every device, rather than sitting frozen mid-orbit.
+
+Thanks for wearing Bloom!
+
+
 Version 1.0.0 — Initial Release
 
 • A fresh, pastel spring-meadow watch face, fully procedural and scaled to every Connect IQ 4.0+ round panel.

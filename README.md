@@ -95,12 +95,19 @@ Everything is laid out in percentages of `dc.getWidth()/getHeight()` and the scr
 
 ---
 
-## 🔋 Always-on display
+## 🔋 Always-on display & performance
 
 The face has two render paths sharing one `onUpdate()`:
 
 - **Active mode** — full brightness, animations (rolling hills, rustling grove, drifting petals, wandering critters, sun rotation, drifting clouds, orbiting bee), sky gradients, and text outlines.
-- **Always-on / low-power** (`mIsSleep`) — burn-in-safe: dim grey time/date, thin outline representations of the complications, steps progress outline, and **no visual fills or background animations**. All lit pixels shift a few pixels each minute (`requiresBurnInProtection`). `onPartialUpdate()` only repaints when the minute changes, staying well inside the always-on power budget.
+- **Always-on / low-power** (`mIsSleep`) — burn-in-safe: dim grey time/date, thin outline representations of the complications, steps progress outline, and **no visual fills or background animations**. All lit pixels shift a few pixels each minute (`requiresBurnInProtection`).
+
+The render path is tuned to stay well inside Garmin's per-frame execution/power budget so the face keeps animating instead of freezing:
+
+- **Cheap, clipped partial updates** — on AMOLED always-on, `onPartialUpdate()` only repaints the central time/date band (via `setClip`) when the minute changes, instead of clearing and re-rendering the whole screen. MIP panels (whose sleep frame is the full colour scene) keep the original full redraw, so no black band ever appears.
+- **Adaptive render quality** — `onUpdate()` times itself and nudges a quality level (0–3) up or down with hysteresis. Expensive detail (text outline passes, grove trunk segments, drifting petals, sun rays) scales with it, so the scene **keeps fully animating** and only sheds fine detail on hardware that can't keep up — auto-fitting a tactix 8 vs. a small Forerunner with no per-device tuning.
+- **Cached & throttled work** — the AMOLED sky gradient is baked into a buffered bitmap (re-rendered only when its colours change), the per-frame device-settings / clock / activity / sensor reads are cached once per redraw, the sunrise/sunset solve is throttled while waiting for a location fix, and the hill polygon buffer and gradient/star tables are reused instead of being reallocated every frame.
+- **Bee seconds marker** parks cleanly out of sight in low power on every device class, so it never sits frozen mid-orbit.
 
 ---
 
