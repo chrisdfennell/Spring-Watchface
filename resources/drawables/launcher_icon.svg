@@ -1,0 +1,39 @@
+<svg width="48" height="48" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Soft spring sky backdrop -->
+  <rect width="48" height="48" rx="8" fill="#BFE4F4"/>
+  <circle cx="24" cy="24" r="21" stroke="#8FBFD8" stroke-width="1.5" opacity="0.8"/>
+
+  <defs>
+    <!-- Spring sun glow -->
+    <radialGradient id="sun" cx="50%" cy="50%" r="55%">
+      <stop offset="0%" stop-color="#FFF6CC"/>
+      <stop offset="55%" stop-color="#FFE27A"/>
+      <stop offset="100%" stop-color="#F4C84A"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Morning sun -->
+  <circle cx="36" cy="14" r="6" fill="url(#sun)"/>
+
+  <!-- Rolling green hills -->
+  <path d="M3 34 Q14 27 24 32 Q34 37 45 31 L45 45 L3 45 Z" fill="#5E8A3A"/>
+  <path d="M3 38 Q16 33 26 37 Q36 41 45 36 L45 45 L3 45 Z" fill="#3E6B26"/>
+
+  <!-- Blossom tree -->
+  <rect x="14.4" y="26" width="2.2" height="12" rx="1" fill="#4A3320"/>
+  <circle cx="15.5" cy="24" r="7" fill="#5A9A40"/>
+  <circle cx="11" cy="26" r="5" fill="#4E8A36"/>
+  <circle cx="20" cy="26" r="5" fill="#6BA84E"/>
+  <!-- blossoms -->
+  <circle cx="13" cy="22" r="1.6" fill="#FFC0D8"/>
+  <circle cx="18" cy="24" r="1.6" fill="#FFF2F6"/>
+  <circle cx="15" cy="27" r="1.4" fill="#F8B0CE"/>
+
+  <!-- Drifting petals -->
+  <circle cx="30" cy="24" r="1.6" fill="#FFC0D8"/>
+  <circle cx="33" cy="30" r="1.4" fill="#FFD6E4"/>
+
+  <!-- Meadow bar at the bottom -->
+  <rect x="14" y="41" width="20" height="2.5" rx="1.25" fill="#16301A"/>
+  <rect x="14" y="41" width="13" height="2.5" rx="1.25" fill="#6FB85A"/>
+</svg>

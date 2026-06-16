@@ -1,0 +1,80 @@
+========================================================================
+GARMIN CONNECT IQ STORE LISTING INFO - BLOOM WATCH FACE
+========================================================================
+
+------------------------------------------------------------------------
+FIELD: Title (Max 50 characters)
+------------------------------------------------------------------------
+Bloom — Spring Meadow Watch Face
+
+(Alternates: "Bloom — Spring Blossom Digital Watch Face" /
+ "Bloom: Spring Meadow & Critters Watch Face")
+
+
+------------------------------------------------------------------------
+FIELD: Description (Max 4000 characters)
+------------------------------------------------------------------------
+Bloom is a premium, high-fidelity digital watch face featuring a fresh, pastel spring-meadow aesthetic. Experience a living sky, drifting clouds, rolling green hills, and a grove of blossoming trees that rustle in the breeze, all procedurally rendered — with petals that flutter down out of the canopies and little critters that wander across the screen once in a while. The sky and sun track your real sunrise and sunset, and two configurable complications keep the data you care about on your wrist. Large, outlined digital time keeps you connected and styled for the season.
+
+FEATURES & DETAILS
+• LIVING SKY ON REAL SUN TIMES: A procedural backdrop that shifts colors dynamically by time of day (pastel dawn, soft midday blue, rose/marigold sunset, and a starry lavender night), anchored to the actual sunrise/sunset for your location and date.
+• ARCING SUN & MOON: Day/night orbital progression of a bright spring sun (with rotating rays and bloom) and a pale crescent moon, following the true day arc.
+• PROCEDURAL ANIMATIONS: Drifting clouds, gently rolling green hills, and a grove of blossoming trees that rustle in the breeze over a wildflower meadow.
+• DRIFTING PETALS: Blossom petals spill out of each tree's canopy and flutter to the meadow floor.
+• WANDERING CRITTERS: Every so often a single visitor crosses the screen — a rabbit hops, songbirds fly, and a butterfly flits by day; a hedgehog snuffles, a fox slinks, an owl glides, and a bat flutters by night. Never more than one at a time, so the meadow stays calm. Toggle them off if you prefer a still scene.
+• BEE SECONDS: A black-outlined bumblebee orbits the perimeter as the seconds indicator, drawn on top of everything else so it stays legible over the time, date, and complications.
+• CONFIGURABLE COMPLICATIONS: Choose what each bottom slot shows — Heart Rate, Body Battery, Device Battery, Steps, or Calories (or turn it Off) — each with a matching icon. Defaults: bottom-left = Heart Rate, bottom-right = Device Battery. A meadow-green steps bar with a live count sits below.
+• HIGH-CONTRAST OUTLINES: All texts (clock, date, weather, and complication values) feature a crisp black outline for absolute readability against the dynamic visual backdrops.
+
+BUILT FOR YOUR DISPLAY
+Bloom adapts to your panel:
+• AMOLED: smooth gradient resource fills, specular highlights, and active background illumination.
+• MIP / Solar: high-contrast flat fills and optimized backdrops tuned for maximum sunlight readability.
+Everything is laid out relative to your screen, so it looks right on every supported case size.
+
+ALWAYS-ON FRIENDLY
+On AMOLED, the always-on display switches to a burn-in-safe variant — dim grey time/date, thin outline representations of the complications, steps progress outline, and no visual fills or background animations. All lit pixels are shifted a few pixels each minute. MIP panels always show the full face.
+
+SETTINGS
+• Show Date — toggle the date line.
+• Show Critters — let the little visitors cross the meadow, or keep the scene still.
+• Step Goal Override — steps for a full meadow bar; 0 uses the watch's own step goal.
+• Bottom-Left Complication — Heart Rate, Body Battery, Device Battery, Steps, Calories, or Off.
+• Bottom-Right Complication — same options (default: Device Battery).
+
+PRIVACY
+Bloom uses only the SensorHistory permission to read Body Battery. It does not collect or transmit any data off your watch.
+
+SUPPORTED DEVICES
+Every Connect IQ 4.0+ round Garmin watch — Forerunner (165, 255, 265, 570, 955, 965, 970), fenix 7/8 (incl. Solar) & fenix E, epix 2 / Pro, enduro 3, Venu 2/3 (& Venu 4), Vivoactive 5/6, Instinct 3 / E / Crossover, plus Approach (golf), Descent (dive), D2 (aviation), and MARQ specialty watches. Square/rectangular panels (Venu Sq 2, Venu X1) are not supported.
+
+Equip Bloom, and take a moment in the fresh spring air.
+
+
+------------------------------------------------------------------------
+FIELD: What's New in this Version (Max 4000 characters)
+------------------------------------------------------------------------
+Version 1.0.0 — Initial Release
+
+• A fresh, pastel spring-meadow watch face, fully procedural and scaled to every Connect IQ 4.0+ round panel.
+• LIVING SKY: pastel dawn, soft midday blue, rose sunset, and a starry lavender night — anchored to your real sunrise/sunset, with a bright spring sun and a pale crescent moon along the true day arc.
+• BLOSSOMING GROVE: green trees speckled with pink-and-white blossoms rustle in the breeze over a wildflower meadow, with petals drifting from each canopy.
+• WANDERING CRITTERS: rabbits, songbirds, and a butterfly by day; a hedgehog, fox, owl, and bat by night — one visitor at a time, with a setting to turn them off.
+• BEE SECONDS: a black-outlined bumblebee orbits the dial as the seconds indicator.
+• CONFIGURABLE COMPLICATIONS: Heart Rate, Body Battery, Device Battery, Steps, Calories, or Off for each bottom slot, each with its own icon, plus a meadow-green steps bar.
+• Full support for AMOLED and MIP (Solar) screens, with a burn-in-safe always-on mode and high-contrast text outlining throughout.
+
+Thanks for wearing Bloom!
+
+
+------------------------------------------------------------------------
+FIELD: Settings (Select Yes/No as indicated)
+------------------------------------------------------------------------
+Category: Watch Faces
+Subcategory: Digital
+ANT+ Profiles: No
+Regional Limits: No
+Monetization: No
+Do you collect personal or sensitive data?: No
+Is this app designed for a specific company or event?: No
+========================================================================
