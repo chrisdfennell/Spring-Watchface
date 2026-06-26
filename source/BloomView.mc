@@ -499,9 +499,22 @@ class BloomView extends WatchUi.WatchFace {
             Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER, color);
     }
 
+    // English weekday/month abbreviations, indexed by the numeric values that
+    // FORMAT_SHORT returns (day_of_week: 1=Sunday..7=Saturday; month: 1..12).
+    // We build the date line from these instead of the device's *localized*
+    // day_of_week/month strings (FORMAT_MEDIUM): the custom Exocet label font is
+    // Latin-only, so on a non-Latin locale (e.g. Chinese) those localized names
+    // have no glyphs and render as garbled boxes (#venu4-cjk).
+    private const DOW_ABBR = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"] as Array<String>;
+    private const MON_ABBR = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"] as Array<String>;
+
     function drawDate(dc as Dc, cx as Number, y as Number) as Void {
-        var info = Gregorian.info(Time.now(), Time.FORMAT_MEDIUM);
-        var dateStr = info.day_of_week.toUpper() + "   " + info.month.toUpper() + " " + info.day;
+        var info = Gregorian.info(Time.now(), Time.FORMAT_SHORT);
+        var dow = info.day_of_week;
+        var mon = info.month;
+        var dowStr = (dow != null && dow >= 1 && dow <= 7) ? DOW_ABBR[dow - 1] : "";
+        var monStr = (mon != null && mon >= 1 && mon <= 12) ? MON_ABBR[mon - 1] : "";
+        var dateStr = dowStr + "   " + monStr + " " + info.day;
 
         // Append weather if available. Skipped in always-on so the weather lookup
         // stays out of the partial-update budget, and the dim AOD date stays

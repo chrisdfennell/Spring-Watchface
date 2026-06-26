@@ -4,6 +4,11 @@ All notable changes to Bloom are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project aims to
 follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.2] - 2026-06-26
+
+### Fixed
+- **Garbled date on non-Latin locales (e.g. Chinese on Venu 4)**: the date line now builds the weekday and month from their numeric values and our own English abbreviations, instead of the device's localized `day_of_week`/`month` strings. The custom Exocet label font is Latin-only, so localized CJK names had no glyphs and rendered as garbled boxes.
+
 ## [1.0.1] - 2026-06-16
 
 A performance and reliability release. No change to the visual design.
