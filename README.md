@@ -8,10 +8,11 @@
 
 Written in [Monkey C](https://developer.garmin.com/connect-iq/monkey-c/) for Connect IQ.
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-6FB85A.svg)](LICENSE)
-[![Platform](https://img.shields.io/badge/Platform-Garmin%20Connect%20IQ-5AB6E6.svg)](https://developer.garmin.com/connect-iq/)
-[![Devices](https://img.shields.io/badge/Devices-55%2B%20round%20watches-FF8FBF.svg)](#-hardware--scaling)
-[![Min API](https://img.shields.io/badge/Connect%20IQ-4.0.0%2B-A8E090.svg)](manifest.xml)
+[![Downloads, newest release, stars and license](https://chrisdfennell.github.io/img/badges/repo/Spring-Watchface.svg)](https://github.com/chrisdfennell/Spring-Watchface/releases)
+
+[![Platform](https://chrisdfennell.github.io/img/badges/made/platform-garmin-connect-iq.svg)](https://developer.garmin.com/connect-iq/)
+[![Devices](https://chrisdfennell.github.io/img/badges/made/devices-55-plus-round-watches.svg)](#-hardware--scaling)
+[![Min API](https://chrisdfennell.github.io/img/badges/made/connect-iq-4-0-0-plus.svg)](manifest.xml)
 
 </div>
 
